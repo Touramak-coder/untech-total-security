@@ -65,25 +65,64 @@ jobs:
         run: >
           & $env:SIGNTOOL sign /f "$env:RUNNER_TEMP\cert.pfx" /p "$env:SIGN_PFX_PASSWORD" /fd SHA256
           /tr http://timestamp.digicert.com /td SHA256 dist\UNTECH-Total-Security-$env:VERSION-installation.exe
-      - name: Test sur Windows réel (installation, service, détection, autoprotection, désinstallation)
+      - name: Installation silencieuse
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force "$env:USERPROFILE\Downloads" | Out-Null
           $setup = "dist\UNTECH-Total-Security-$env:VERSION-installation.exe"
           Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/LOG=$PWD\dist\installation.log" -Wait
-          $exe = "$env:ProgramFiles\UNTECH Total Security\UntechTotalSecurity.exe"
           for ($i = 0; $i -lt 30 -and (Get-Service UntechTotalSecurity -ErrorAction SilentlyContinue).Status -ne 'Running'; $i++) { Start-Sleep 2 }
           Get-Service UntechTotalSecurity | Format-List Name,DisplayName,Status,StartType
+      - name: Vérification du service installé
+        shell: pwsh
+        run: |
+          $exe = "$env:ProgramFiles\UNTECH Total Security\UntechTotalSecurity.exe"
           $p = Start-Process $exe -ArgumentList '--service-check','--report',"$PWD\dist\verification-service.txt" -Wait -PassThru
           Get-Content dist\verification-service.txt
           if ($p.ExitCode -ne 0) { throw "Vérification du service en échec" }
+      - name: Test de bout en bout (détection, autoprotection)
+        shell: pwsh
+        run: |
           python tests\windows_e2e.py "$env:USERPROFILE\Downloads"
           if ($LASTEXITCODE -ne 0) { throw "Test de bout en bout en échec" }
+      - name: Diagnostic du service (en cas d'échec)
+        if: failure()
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $exe = "$env:ProgramFiles\UNTECH Total Security\UntechTotalSecurity.exe"
+          $data = "$env:ProgramData\UNTECH Total Security"
+          "===== sc qc / sc queryex"; sc.exe qc UntechTotalSecurity; sc.exe queryex UntechTotalSecurity
+          "===== Fichiers installés"; Get-ChildItem "$env:ProgramFiles\UNTECH Total Security" | Select-Object -First 15 Name,Length
+          "===== Données du service"; Get-ChildItem -Recurse $data -ErrorAction SilentlyContinue | Select-Object FullName,Length
+          "===== service.log"; Get-Content "$data\logs\service.log" -ErrorAction SilentlyContinue
+          "===== Événements du Gestionnaire de services"
+          Get-WinEvent -FilterHashtable @{LogName='System'; ProviderName='Service Control Manager'} -MaxEvents 15 -ErrorAction SilentlyContinue |
+            Where-Object Message -match 'UNTECH' | Format-List TimeCreated,Id,Message
+          "===== Événements Application (UNTECH, plantages)"
+          Get-WinEvent -LogName Application -MaxEvents 60 -ErrorAction SilentlyContinue |
+            Where-Object { $_.ProviderName -match 'UNTECH|Application Error|Windows Error Reporting|\.NET Runtime' -or $_.Message -match 'UntechTotalSecurity' } |
+            Select-Object -First 8 | Format-List TimeCreated,ProviderName,Id,Message
+          "===== Démarrage manuel du service"
+          try { Start-Service UntechTotalSecurity -ErrorAction Stop; Start-Sleep 8; Get-Service UntechTotalSecurity | Format-List Status }
+          catch { "Erreur : $($_.Exception.Message)"; if ($_.Exception.InnerException) { "Détail : $($_.Exception.InnerException.Message)" } }
+          "===== service.log après démarrage manuel"; Get-Content "$data\logs\service.log" -Tail 60 -ErrorAction SilentlyContinue
+          "===== Moteur du service en mode console (20 s)"
+          $env:UNTECH_SERVICE_HOME = "$env:RUNNER_TEMP\svc-console"
+          $p = Start-Process $exe -ArgumentList '--service-console' -RedirectStandardOutput "$env:RUNNER_TEMP\console-out.txt" -RedirectStandardError "$env:RUNNER_TEMP\console-err.txt" -PassThru
+          Start-Sleep 20
+          if (-not $p.HasExited) { "toujours en cours après 20 s (bon signe)"; Stop-Process $p -Force } else { "terminé avec le code $($p.ExitCode)" }
+          Get-Content "$env:RUNNER_TEMP\console-out.txt","$env:RUNNER_TEMP\console-err.txt" -ErrorAction SilentlyContinue
+          Get-Content "$env:RUNNER_TEMP\svc-console\logs\service.log" -ErrorAction SilentlyContinue
+          Copy-Item "$data\logs\service.log" dist\ -ErrorAction SilentlyContinue
+      - name: Désinstallation
+        shell: pwsh
+        run: |
           Copy-Item "$env:ProgramData\UNTECH Total Security\logs\service.log" dist\ -ErrorAction SilentlyContinue
           Start-Process "$env:ProgramFiles\UNTECH Total Security\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
           Start-Sleep 5
           if (Get-Service UntechTotalSecurity -ErrorAction SilentlyContinue) { throw "Service non supprimé à la désinstallation" }
-          if (Test-Path $exe) { throw "Fichiers non supprimés à la désinstallation" }
+          if (Test-Path "$env:ProgramFiles\UNTECH Total Security\UntechTotalSecurity.exe") { throw "Fichiers non supprimés à la désinstallation" }
           "Installation, service, détection, autoprotection et désinstallation : OK"
       - name: Empreintes SHA-256 (à publier avec la version)
         shell: pwsh

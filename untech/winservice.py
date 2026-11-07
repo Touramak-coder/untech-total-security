@@ -150,9 +150,10 @@ class ServiceHost:
     def _run_body(self) -> None:
         try:
             self.body(self.stop_event)
-        except Exception as exc:  # noqa: BLE001 – le SCM relancera le service (actions de récupération)
+        except Exception:  # noqa: BLE001 – le SCM relancera le service (actions de récupération)
+            import traceback
             self.exit_code = 1
-            self.log(f"Erreur fatale du service : {exc!r}")
+            self.log("Erreur fatale du service :\n" + traceback.format_exc())
         finally:
             self.stop_event.set()
 

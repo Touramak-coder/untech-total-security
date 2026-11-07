@@ -110,15 +110,21 @@ def run_console() -> int:
 def main(argv: list[str]) -> int:
     if "--service-console" in argv or not IS_WINDOWS:
         return run_console()
-    from .winservice import NotStartedBySCM, ServiceHost
     log = setup_logging()
+    log.info("Lancement par le Gestionnaire de services : %s", " ".join(argv))
 
     def note(msg: str) -> None:
         log.info(msg)
         event_log(f"{APP_NAME} : {msg}", error="Erreur" in msg)
     try:
-        ServiceHost(SERVICE_NAME, run, log=note).run()
-    except NotStartedBySCM as exc:
-        print(exc)
-        return 2
+        from .winservice import NotStartedBySCM, ServiceHost
+        try:
+            ServiceHost(SERVICE_NAME, run, log=note).run()
+        except NotStartedBySCM as exc:
+            log.warning(str(exc))
+            return 2
+    except Exception:  # noqa: BLE001
+        import traceback
+        note("Erreur au lancement du service :\n" + traceback.format_exc())
+        return 1
     return 0

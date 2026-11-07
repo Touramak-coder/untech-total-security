@@ -77,13 +77,22 @@ def process_path(pid: int) -> str | None:
     return list_processes().get(pid)
 
 
+def canonical(path: str) -> str:
+    """Chemin comparable : forme longue (pas de « PROGRA~1 »), absolue, sans casse."""
+    try:
+        path = os.path.realpath(path)
+    except OSError:
+        path = os.path.abspath(path)
+    return os.path.normcase(path)
+
+
 def make_verifier(allowed_exe: str, server_port: int) -> Callable[[tuple], bool]:
-    allowed = os.path.normcase(os.path.abspath(allowed_exe))
+    allowed = canonical(allowed_exe)
 
     def verify(address: tuple) -> bool:
         pid = tcp_client_pid(address[1], server_port)
         path = process_path(pid) if pid else None
-        return bool(path) and os.path.normcase(os.path.abspath(path)) == allowed
+        return bool(path) and canonical(path) == allowed
     return verify
 
 
