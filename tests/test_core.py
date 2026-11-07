@@ -147,6 +147,19 @@ class RealtimeTests(Base):
         m.poll_once()
         self.assertEqual(len(found), 1)                        # pas de doublon
 
+    def test_checked_only_reported_for_clean_files(self):
+        watch = self.tmp / "dl2"
+        watch.mkdir()
+        checked, found = [], []
+        m = RealtimeMonitor([str(watch)], self.scanner, found.append, on_checked=checked.append)
+        m.prime()
+        (watch / "virus.com").write_bytes(eicar_bytes())
+        (watch / "propre.txt").write_text("ok")
+        m.poll_once()
+        m.poll_once()
+        self.assertEqual([Path(d.path).name for d in found], ["virus.com"])
+        self.assertEqual([Path(p).name for p in checked], ["propre.txt"])
+
     def test_thread_start_stop(self):
         m = RealtimeMonitor([str(self.tmp)], self.scanner, lambda d: None, interval=0.05)
         m.start(); time.sleep(0.2); m.stop(); m.join(2)

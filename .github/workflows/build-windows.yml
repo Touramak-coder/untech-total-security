@@ -9,6 +9,7 @@ jobs:
     runs-on: windows-latest
     env:
       VERSION: "2.0.0"
+      PYTHONIOENCODING: utf-8
       # Facultatif : certificat de signature de code (.pfx encodé en Base64) et son mot de passe,
       # à ajouter dans Settings > Secrets and variables > Actions.
       SIGN_PFX_BASE64: ${{ secrets.SIGN_PFX_BASE64 }}

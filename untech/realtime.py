@@ -77,10 +77,10 @@ class RealtimeMonitor(threading.Thread):
         except (OSError, ValueError):
             return
         self.files_checked += 1
-        if self.on_checked:
-            self.on_checked(path)
         if det:
             self.on_detection(det)
+        elif self.on_checked:
+            self.on_checked(path)
 
     def run(self) -> None:
         self.prime()
