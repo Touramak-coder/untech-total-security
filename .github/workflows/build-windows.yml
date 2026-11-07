@@ -45,7 +45,29 @@ jobs:
         if: ${{ env.SIGN_PFX_BASE64 != '' }}
         shell: pwsh
         run: |
-          [IO.File]::WriteAllBytes("$env:RUNNER_TEMP\cert.pfx", [Convert]::FromBase64String($env:SIGN_PFX_BASE64))
+          # Tolère les erreurs de copier-coller (espaces, retours à la ligne, guillemets) sans jamais afficher le secret.
+          $raw = $env:SIGN_PFX_BASE64
+          $clean = $raw -replace '[^A-Za-z0-9+/=]', ''
+          $removed = $raw.Length - $clean.Length
+          $kinds = ($raw.ToCharArray() | Where-Object { $_ -notmatch '[A-Za-z0-9+/=]' } | ForEach-Object {
+                      switch -regex ($_) { '\s' {'espace/retour à la ligne'} '["''`]' {'guillemet'} default {"U+{0:X4}" -f [int]$_} } } |
+                    Sort-Object -Unique) -join ', '
+          "SIGN_PFX_BASE64 : $($raw.Length) caractères reçus, $($clean.Length) utiles (attendu : 4616), $removed ignoré(s)" + $(if ($kinds) { " [$kinds]" } else { "" })
+          try { $bytes = [Convert]::FromBase64String($clean) }
+          catch { throw "SIGN_PFX_BASE64 n'est pas du Base64 valide : recollez le contenu complet du fichier SIGN_PFX_BASE64.txt." }
+          [IO.File]::WriteAllBytes("$env:RUNNER_TEMP\cert.pfx", $bytes)
+          $secret = $env:SIGN_PFX_PASSWORD.Trim()
+          try {
+            $cert = New-Object Security.Cryptography.X509Certificates.X509Certificate2("$env:RUNNER_TEMP\cert.pfx", $secret)
+          } catch {
+            throw "Impossible d'ouvrir le certificat : SIGN_PFX_PASSWORD ne correspond pas, ou SIGN_PFX_BASE64 est incomplet."
+          }
+          $expected = (New-Object Security.Cryptography.X509Certificates.X509Certificate2("signature\untech-signature.cer")).Thumbprint
+          "Certificat : $($cert.Subject) – empreinte $($cert.Thumbprint) – clé privée : $($cert.HasPrivateKey)"
+          if ($cert.Thumbprint -ne $expected) { throw "Ce n'est pas le certificat d'UNTECH attendu ($expected)." }
+          if (-not $cert.HasPrivateKey) { throw "Le certificat ne contient pas de clé privée." }
+          "SIGN_PASSWORD_CLEAN=$secret" >> $env:GITHUB_ENV
+          "::add-mask::$secret"
           $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" |
             Sort-Object FullName -Descending | Select-Object -First 1
           "SIGNTOOL=$($signtool.FullName)" >> $env:GITHUB_ENV
@@ -53,7 +75,7 @@ jobs:
         if: ${{ env.SIGN_PFX_BASE64 != '' }}
         shell: pwsh
         run: >
-          & $env:SIGNTOOL sign /f "$env:RUNNER_TEMP\cert.pfx" /p "$env:SIGN_PFX_PASSWORD" /fd SHA256
+          & $env:SIGNTOOL sign /f "$env:RUNNER_TEMP\cert.pfx" /p "$env:SIGN_PASSWORD_CLEAN" /fd SHA256
           /tr http://timestamp.digicert.com /td SHA256 /d "UNTECH Total Security"
           build\untech_app.dist\UntechTotalSecurity.exe
       - name: Installateur (Inno Setup), signé avec son programme de désinstallation
@@ -62,7 +84,7 @@ jobs:
           choco install innosetup -y --no-progress
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if ($env:SIGN_PFX_BASE64) {
-            $cmd = "`$q$($env:SIGNTOOL)`$q sign /f `$q$($env:RUNNER_TEMP)\cert.pfx`$q /p $($env:SIGN_PFX_PASSWORD) /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /d `$qUNTECH Total Security`$q `$f"
+            $cmd = "`$q$($env:SIGNTOOL)`$q sign /f `$q$($env:RUNNER_TEMP)\cert.pfx`$q /p $($env:SIGN_PASSWORD_CLEAN) /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /d `$qUNTECH Total Security`$q `$f"
             & $iscc /DAppVersion=$env:VERSION /DSIGN "/Suntech=$cmd" installer\untech.iss
           } else {
             "::warning::Secrets SIGN_PFX_BASE64 / SIGN_PFX_PASSWORD absents : installateur non signé."
