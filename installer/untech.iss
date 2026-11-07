@@ -31,6 +31,11 @@ ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=admin
 WizardStyle=modern
 CloseApplications=yes
+#ifdef SIGN
+; signature de l'installateur et du programme de désinstallation (ISCC /DSIGN /Suntech=...)
+SignTool=untech
+SignedUninstaller=yes
+#endif
 
 [Languages]
 Name: "french"; MessagesFile: "compiler:Languages\French.isl"

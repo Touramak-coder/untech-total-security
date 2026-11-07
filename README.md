@@ -121,12 +121,12 @@ Les antivirus se méfient des programmes Python empaquetés, inconnus et non sig
 1. **Compilation native avec Nuitka**, au lieu de PyInstaller. Le code Python est traduit en C puis compilé. Il n'y a ni chargeur PyInstaller (dont la signature est souvent associée à des malwares) ni extraction dans un dossier temporaire.
 2. **Installateur classique** (Inno Setup) dans `Program Files`, plutôt qu'un exécutable autonome qui se décompresse.
 3. **Informations de version, éditeur et icône** intégrées à l'exécutable.
-4. **Signature numérique** : c'est la solution qui règle vraiment le problème, car Windows SmartScreen et les antivirus font confiance aux programmes signés. Options :
-   - **SignPath Foundation** : certificat **gratuit** pour les projets open source publiés sur GitHub (<https://signpath.org>).
-   - **Certum Open Source Code Signing** : certificat à bas prix pour les développeurs open source.
-   - **Azure Trusted Signing** (Microsoft) : abonnement de quelques euros par mois.
+4. **Signature numérique** : l'exécutable, l'installateur et le programme de désinstallation sont signés avec le certificat **UNTECH Total Security**, avec un horodatage DigiCert. L'action GitHub signe automatiquement et vérifie chaque signature sur Windows. Le certificat actuel est **auto-signé** : Windows ne lui fait confiance que sur les ordinateurs où il est installé (voir [`signature/LISEZMOI.md`](signature/LISEZMOI.md) et le script `signature/faire-confiance-untech.ps1`). Pour une signature reconnue partout (fin de l'avertissement SmartScreen), il faut un certificat d'autorité. Il suffira de remplacer les deux secrets GitHub `SIGN_PFX_BASE64` et `SIGN_PFX_PASSWORD`. Options :
+   - **Azure Artifact Signing** (Microsoft, environ 10 $/mois) : entreprises de l'UE, du Royaume-Uni, des États-Unis et du Canada ; particuliers seulement aux États-Unis et au Canada.
+   - **Certum Open Source Code Signing** (environ 49 €/an) : au nom d'un développeur open source.
+   - **SignPath Foundation** : gratuit pour les projets open source publics (l'éditeur affiché est alors SignPath Foundation).
 
-   Placez votre certificat `.pfx` (encodé en Base64) et son mot de passe dans les secrets GitHub `SIGN_PFX_BASE64` et `SIGN_PFX_PASSWORD`. L'action signe alors `UntechTotalSecurity.exe` et l'installateur. En local, `build.bat` signe si les variables `SIGN_PFX` (chemin) et `SIGN_PASSWORD` sont définies.
+   En local, `build.bat` signe si les variables `SIGN_PFX` (chemin du `.pfx`) et `SIGN_PASSWORD` sont définies.
 5. **Si un antivirus signale malgré tout UNTECH**, déclarez un faux positif à son éditeur. Pour Microsoft Defender : <https://www.microsoft.com/wdsi/filesubmission> (choisissez *Software developer*). Le fichier `SHA256.txt` produit par l'action permet aux utilisateurs de vérifier l'installateur.
 
 `lancer.bat` (exécution depuis le code source) reste une solution de secours sans aucun exécutable.

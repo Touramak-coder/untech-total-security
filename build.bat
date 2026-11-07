@@ -1,6 +1,8 @@
 @echo off
 REM Construit UNTECH Total Security (code natif Nuitka), le verifie, puis cree son installateur.
 REM Python 3.12 et Inno Setup 6 sont installes automatiquement (winget) s'ils sont absents.
+REM Signature : definir SIGN_PFX (chemin du .pfx) et SIGN_PASSWORD avant de lancer ce script
+REM (signtool fait partie du SDK Windows).
 setlocal
 cd /d "%~dp0"
 set VERSION=2.0.0
@@ -33,7 +35,7 @@ if not "%RC%"=="0" goto :err
 
 if not exist "%SIGN_PFX%" goto :nosign
 echo Signature numerique...
-signtool sign /f "%SIGN_PFX%" /p "%SIGN_PASSWORD%" /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 build\untech_app.dist\UntechTotalSecurity.exe || goto :err
+signtool sign /f "%SIGN_PFX%" /p "%SIGN_PASSWORD%" /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /d "UNTECH Total Security" build\untech_app.dist\UntechTotalSecurity.exe || goto :err
 :nosign
 
 call :findiscc
@@ -43,7 +45,13 @@ winget install -e --id JRSoftware.InnoSetup --silent --accept-package-agreements
 call :findiscc
 if not defined ISCC goto :noiscc
 :haveiscc
+if exist "%SIGN_PFX%" goto :isccsign
 %ISCC% /DAppVersion=%VERSION% installer\untech.iss || goto :err
+goto :isccdone
+:isccsign
+REM l'installateur et son programme de desinstallation sont signes par Inno Setup
+%ISCC% /DAppVersion=%VERSION% /DSIGN "/Suntech=signtool sign /f $q%SIGN_PFX%$q /p %SIGN_PASSWORD% /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /d $qUNTECH Total Security$q $f" installer\untech.iss || goto :err
+:isccdone
 echo.
 echo Termine : dist\UNTECH-Total-Security-%VERSION%-installation.exe
 pause
