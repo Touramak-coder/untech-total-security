@@ -1,0 +1,4 @@
+cryptography>=42
+pefile>=2023.2.7
+Pillow>=10
+pystray>=0.19

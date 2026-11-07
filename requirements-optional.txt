@@ -1,0 +1,2 @@
+# Moteur YARA (facultatif mais recommandé)
+yara-python>=4.5
