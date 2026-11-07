@@ -8,7 +8,12 @@ certificat **UNTECH Total Security** (auto-signé, usage : signature de code uni
 - Certificat public : `untech-signature.cer`
 
 ## Faire confiance à la signature sur vos ordinateurs
-Ouvrez PowerShell **en administrateur** dans ce dossier, puis :
+**Le plus simple** : ouvrez PowerShell **en administrateur**, collez le contenu de
+[`commande-confiance.txt`](commande-confiance.txt) (une seule ligne) et appuyez sur Entrée. La commande contient
+le certificat public, vérifie son empreinte, puis l'ajoute aux autorités racines de confiance et aux éditeurs
+approuvés. Il n'y a rien à télécharger.
+
+**Avec le script** (si vous avez téléchargé le projet) : Ouvrez PowerShell **en administrateur** dans ce dossier, puis :
 ```
 .\faire-confiance-untech.ps1
 ```
