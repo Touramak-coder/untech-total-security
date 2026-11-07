@@ -6,7 +6,7 @@ import json
 import subprocess
 from dataclasses import dataclass, field
 
-from .config import IS_WINDOWS, NO_WINDOW
+from .config import IS_WINDOWS, NO_WINDOW, run_cmd
 from .elevation import ps_quote
 
 # Règles ASR : (GUID, libellé, recommandée pour un particulier)
@@ -94,7 +94,7 @@ def read_state() -> HardeningState:
            "$s = Get-MpComputerStatus | Select-Object IsTamperProtected; "
            "@{p=$p; s=$s} | ConvertTo-Json -Compress -Depth 4")
     try:
-        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", cmd],
+        r = run_cmd(["powershell", "-NoProfile", "-NonInteractive", "-Command", cmd],
                            capture_output=True, text=True, errors="replace", timeout=60,
                            creationflags=NO_WINDOW)
         data = json.loads(r.stdout) if r.stdout.strip() else None

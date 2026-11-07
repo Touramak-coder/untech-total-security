@@ -17,7 +17,7 @@ from multiprocessing.connection import Client, Listener
 from pathlib import Path
 from typing import Callable
 
-from .config import IPC_PORT, IS_WINDOWS, NO_WINDOW, atomic_write_json, read_json, service_data_dir
+from .config import IPC_PORT, IS_WINDOWS, NO_WINDOW, atomic_write_json, read_json, service_data_dir, run_cmd
 from .core import PRIVILEGED, PUBLIC
 
 
@@ -235,7 +235,7 @@ def service_state() -> str | None:
     if not IS_WINDOWS:
         return None
     try:
-        r = subprocess.run(["sc", "query", "UntechTotalSecurity"], capture_output=True, text=True,
+        r = run_cmd(["sc", "query", "UntechTotalSecurity"], capture_output=True, text=True,
                            errors="replace", timeout=10, creationflags=NO_WINDOW)
     except (OSError, subprocess.TimeoutExpired):
         return None

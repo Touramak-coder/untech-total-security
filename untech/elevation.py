@@ -4,7 +4,7 @@ from __future__ import annotations
 import base64
 import subprocess
 
-from .config import IS_WINDOWS, NO_WINDOW
+from .config import IS_WINDOWS, NO_WINDOW, run_cmd
 
 
 class ElevationError(Exception):
@@ -45,7 +45,7 @@ def run_elevated(script: str, timeout: int = 180) -> None:
                  f"'-EncodedCommand','{enc}'; exit $p.ExitCode")
         cmd = base + ["-Command", outer]
     try:
-        r = subprocess.run(cmd, capture_output=True, timeout=timeout, creationflags=NO_WINDOW)
+        r = run_cmd(cmd, capture_output=True, timeout=timeout, creationflags=NO_WINDOW)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise ElevationError(f"Échec de l'opération : {exc}") from exc
     if r.returncode != 0:

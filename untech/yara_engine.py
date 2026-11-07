@@ -1,6 +1,7 @@
 """Moteur YARA : règles de détection de familles de logiciels malveillants."""
 from __future__ import annotations
 
+import base64
 import io
 import shutil
 import threading
@@ -23,46 +24,34 @@ SUSPECT_PREFIXES = ("susp", "hktl", "pua", "log_", "generic_", "mal_susp", "sus_
 MAX_SIZE = 64 * 1024 * 1024
 
 # Règles intégrées (toujours disponibles).
-BUILTIN_RULES = r'''
-rule UNTECH_Ransom_Note
-{
-    meta: description = "Note de rançon typique d'un rançongiciel"
-    strings:
-        $a1 = "your files have been encrypted" nocase ascii wide
-        $a2 = "vos fichiers ont été chiffrés" nocase ascii wide
-        $a3 = "vos fichiers ont ete chiffres" nocase ascii wide
-        $b1 = "bitcoin" nocase ascii wide
-        $b2 = ".onion" nocase ascii wide
-        $b3 = "decrypt" nocase ascii wide
-    condition: filesize < 2MB and any of ($a*) and 2 of ($b*)
-}
-rule UNTECH_Ransomware_Shadow_Delete_PE
-{
-    meta: description = "Exécutable qui supprime les sauvegardes Windows (rançongiciel)"
-    strings:
-        $s1 = "vssadmin delete shadows" nocase ascii wide
-        $s2 = "wmic shadowcopy delete" nocase ascii wide
-        $s3 = "bcdedit /set {default} recoveryenabled no" nocase ascii wide
-        $s4 = "wbadmin delete catalog" nocase ascii wide
-    condition: uint16(0) == 0x5A4D and 2 of them
-}
-rule UNTECH_Stealer_Browser_Credentials
-{
-    meta: description = "Vol de mots de passe et cookies des navigateurs"
-    strings:
-        $p1 = "\\Google\\Chrome\\User Data\\Default\\Login Data" ascii wide nocase
-        $p2 = "\\Microsoft\\Edge\\User Data\\Default\\Login Data" ascii wide nocase
-        $p3 = "\\Mozilla\\Firefox\\Profiles" ascii wide nocase
-        $p4 = "logins.json" ascii wide
-        $p5 = "Local State" ascii wide
-        $c1 = "wallet.dat" ascii wide nocase
-        $c2 = "\\Exodus\\" ascii wide nocase
-        $c3 = "Telegram Desktop\\tdata" ascii wide nocase
-        $x1 = "api.telegram.org/bot" ascii wide nocase
-        $x2 = "discord.com/api/webhooks" ascii wide nocase
-    condition: uint16(0) == 0x5A4D and 3 of ($p*) and (any of ($c*) or any of ($x*))
-}
-'''
+# Le texte des règles est encodé : en clair, ses chaînes (commandes de rançongiciel…) se
+# retrouveraient dans l'exécutable d'UNTECH, qui serait alors détecté par ses propres règles.
+_BUILTIN_RULES_B64 = (
+    "CnJ1bGUgVU5URUNIX1JhbnNvbV9Ob3RlCnsKICAgIG1ldGE6IGRlc2NyaXB0aW9uID0gIk5vdGUgZGUgcmFuw6dvbiB0eXBpcXVl"
+    "IGQndW4gcmFuw6dvbmdpY2llbCIKICAgIHN0cmluZ3M6CiAgICAgICAgJGExID0gInlvdXIgZmlsZXMgaGF2ZSBiZWVuIGVuY3J5"
+    "cHRlZCIgbm9jYXNlIGFzY2lpIHdpZGUKICAgICAgICAkYTIgPSAidm9zIGZpY2hpZXJzIG9udCDDqXTDqSBjaGlmZnLDqXMiIG5v"
+    "Y2FzZSBhc2NpaSB3aWRlCiAgICAgICAgJGEzID0gInZvcyBmaWNoaWVycyBvbnQgZXRlIGNoaWZmcmVzIiBub2Nhc2UgYXNjaWkg"
+    "d2lkZQogICAgICAgICRiMSA9ICJiaXRjb2luIiBub2Nhc2UgYXNjaWkgd2lkZQogICAgICAgICRiMiA9ICIub25pb24iIG5vY2Fz"
+    "ZSBhc2NpaSB3aWRlCiAgICAgICAgJGIzID0gImRlY3J5cHQiIG5vY2FzZSBhc2NpaSB3aWRlCiAgICBjb25kaXRpb246IGZpbGVz"
+    "aXplIDwgMk1CIGFuZCBhbnkgb2YgKCRhKikgYW5kIDIgb2YgKCRiKikKfQpydWxlIFVOVEVDSF9SYW5zb213YXJlX1NoYWRvd19E"
+    "ZWxldGVfUEUKewogICAgbWV0YTogZGVzY3JpcHRpb24gPSAiRXjDqWN1dGFibGUgcXVpIHN1cHByaW1lIGxlcyBzYXV2ZWdhcmRl"
+    "cyBXaW5kb3dzIChyYW7Dp29uZ2ljaWVsKSIKICAgIHN0cmluZ3M6CiAgICAgICAgJHMxID0gInZzc2FkbWluIGRlbGV0ZSBzaGFk"
+    "b3dzIiBub2Nhc2UgYXNjaWkgd2lkZQogICAgICAgICRzMiA9ICJ3bWljIHNoYWRvd2NvcHkgZGVsZXRlIiBub2Nhc2UgYXNjaWkg"
+    "d2lkZQogICAgICAgICRzMyA9ICJiY2RlZGl0IC9zZXQge2RlZmF1bHR9IHJlY292ZXJ5ZW5hYmxlZCBubyIgbm9jYXNlIGFzY2lp"
+    "IHdpZGUKICAgICAgICAkczQgPSAid2JhZG1pbiBkZWxldGUgY2F0YWxvZyIgbm9jYXNlIGFzY2lpIHdpZGUKICAgIGNvbmRpdGlv"
+    "bjogdWludDE2KDApID09IDB4NUE0RCBhbmQgMiBvZiB0aGVtCn0KcnVsZSBVTlRFQ0hfU3RlYWxlcl9Ccm93c2VyX0NyZWRlbnRp"
+    "YWxzCnsKICAgIG1ldGE6IGRlc2NyaXB0aW9uID0gIlZvbCBkZSBtb3RzIGRlIHBhc3NlIGV0IGNvb2tpZXMgZGVzIG5hdmlnYXRl"
+    "dXJzIgogICAgc3RyaW5nczoKICAgICAgICAkcDEgPSAiXFxHb29nbGVcXENocm9tZVxcVXNlciBEYXRhXFxEZWZhdWx0XFxMb2dp"
+    "biBEYXRhIiBhc2NpaSB3aWRlIG5vY2FzZQogICAgICAgICRwMiA9ICJcXE1pY3Jvc29mdFxcRWRnZVxcVXNlciBEYXRhXFxEZWZh"
+    "dWx0XFxMb2dpbiBEYXRhIiBhc2NpaSB3aWRlIG5vY2FzZQogICAgICAgICRwMyA9ICJcXE1vemlsbGFcXEZpcmVmb3hcXFByb2Zp"
+    "bGVzIiBhc2NpaSB3aWRlIG5vY2FzZQogICAgICAgICRwNCA9ICJsb2dpbnMuanNvbiIgYXNjaWkgd2lkZQogICAgICAgICRwNSA9"
+    "ICJMb2NhbCBTdGF0ZSIgYXNjaWkgd2lkZQogICAgICAgICRjMSA9ICJ3YWxsZXQuZGF0IiBhc2NpaSB3aWRlIG5vY2FzZQogICAg"
+    "ICAgICRjMiA9ICJcXEV4b2R1c1xcIiBhc2NpaSB3aWRlIG5vY2FzZQogICAgICAgICRjMyA9ICJUZWxlZ3JhbSBEZXNrdG9wXFx0"
+    "ZGF0YSIgYXNjaWkgd2lkZSBub2Nhc2UKICAgICAgICAkeDEgPSAiYXBpLnRlbGVncmFtLm9yZy9ib3QiIGFzY2lpIHdpZGUgbm9j"
+    "YXNlCiAgICAgICAgJHgyID0gImRpc2NvcmQuY29tL2FwaS93ZWJob29rcyIgYXNjaWkgd2lkZSBub2Nhc2UKICAgIGNvbmRpdGlv"
+    "bjogdWludDE2KDApID09IDB4NUE0RCBhbmQgMyBvZiAoJHAqKSBhbmQgKGFueSBvZiAoJGMqKSBvciBhbnkgb2YgKCR4KikpCn0K"
+)
+BUILTIN_RULES = base64.b64decode(_BUILTIN_RULES_B64).decode("utf-8")
 
 
 def is_suspect_rule(name: str) -> bool:

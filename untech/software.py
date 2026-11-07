@@ -6,7 +6,7 @@ import shutil
 import subprocess
 from dataclasses import dataclass
 
-from .config import IS_WINDOWS, NO_WINDOW
+from .config import IS_WINDOWS, NO_WINDOW, run_cmd
 
 AGREEMENTS = ["--accept-source-agreements", "--accept-package-agreements", "--disable-interactivity"]
 
@@ -65,7 +65,7 @@ def list_upgrades(timeout: int = 180) -> list[Upgrade]:
     if not exe:
         raise WingetError("winget est introuvable : installez « App Installer » depuis le Microsoft Store.")
     try:
-        r = subprocess.run([exe, "upgrade", "--include-unknown", "--accept-source-agreements",
+        r = run_cmd([exe, "upgrade", "--include-unknown", "--accept-source-agreements",
                             "--disable-interactivity"], capture_output=True, timeout=timeout,
                            creationflags=NO_WINDOW)
     except (OSError, subprocess.TimeoutExpired) as exc:
@@ -81,7 +81,7 @@ def upgrade(package_id: str | None, timeout: int = 1800) -> bool:
         raise WingetError("winget est introuvable.")
     target = ["--all", "--include-unknown"] if package_id is None else ["--id", package_id, "--exact"]
     try:
-        r = subprocess.run([exe, "upgrade", *target, "--silent", *AGREEMENTS], capture_output=True,
+        r = run_cmd([exe, "upgrade", *target, "--silent", *AGREEMENTS], capture_output=True,
                            timeout=timeout, creationflags=NO_WINDOW)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise WingetError(f"Échec de la mise à jour : {exc}") from exc
@@ -95,7 +95,7 @@ def windows_update_last_install() -> str | None:
     cmd = ("$d = (New-Object -ComObject Microsoft.Update.AutoUpdate).Results.LastInstallationSuccessDate; "
            "if ($d) { $d.ToString('s') }")
     try:
-        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", cmd],
+        r = run_cmd(["powershell", "-NoProfile", "-NonInteractive", "-Command", cmd],
                            capture_output=True, text=True, errors="replace", timeout=30,
                            creationflags=NO_WINDOW)
     except (OSError, subprocess.TimeoutExpired):

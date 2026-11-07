@@ -10,7 +10,7 @@ import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .config import IS_WINDOWS, NO_WINDOW, data_dir
+from .config import IS_WINDOWS, NO_WINDOW, data_dir, run_cmd
 from .elevation import ps_quote, run_elevated
 
 NAME_RX = re.compile(r"^[A-Za-z0-9_=+.-]{1,32}$")
@@ -151,7 +151,7 @@ class VpnManager:
         cmd = (f"Get-Service -Name {ps_quote(self.SERVICE_PREFIX + '*')} -ErrorAction SilentlyContinue | "
                "Select-Object Name,@{n='S';e={[string]$_.Status}} | ConvertTo-Json -Compress")
         try:
-            r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", cmd],
+            r = run_cmd(["powershell", "-NoProfile", "-NonInteractive", "-Command", cmd],
                                capture_output=True, text=True, errors="replace", timeout=30,
                                creationflags=NO_WINDOW)
             data = json.loads(r.stdout) if r.stdout.strip() else []

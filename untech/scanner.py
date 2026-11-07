@@ -72,7 +72,14 @@ class Scanner:
         self.set_exclusions(exclude)
 
     def set_exclusions(self, paths) -> None:
-        self.exclude = [os.path.normcase(os.path.abspath(str(e))) for e in paths]
+        out = set()
+        for e in paths:
+            out.add(os.path.normcase(os.path.abspath(str(e))))
+            try:   # forme longue : Windows fournit parfois « C:\\PROGRA~1\\… »
+                out.add(os.path.normcase(os.path.realpath(str(e))))
+            except OSError:
+                pass
+        self.exclude = sorted(out)
 
     def engines(self) -> list[tuple[str, bool, str]]:
         """(nom, actif, détail) de chaque moteur, pour l'interface."""
@@ -111,6 +118,8 @@ class Scanner:
         return None, bytes(head), sha.hexdigest() if sha else ""
 
     def scan_file(self, path, use_defender: bool = True, use_cloud: bool = False) -> Detection | None:
+        if self.exclude and self._excluded(str(path)):        # dossier d'UNTECH, quarantaine, exclusions
+            return None
         p = Path(path)
         data, head, digest = self._read(p)
         ext = p.suffix.lower()

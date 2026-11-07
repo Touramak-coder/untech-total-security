@@ -7,12 +7,11 @@ Lancement :
 from __future__ import annotations
 
 import logging
-import subprocess
 import sys
 import threading
 from logging.handlers import RotatingFileHandler
 
-from .config import APP_NAME, IPC_PORT, IS_WINDOWS, NO_WINDOW, VERSION, is_frozen, service_data_dir
+from .config import APP_NAME, IPC_PORT, IS_WINDOWS, NO_WINDOW, VERSION, is_frozen, service_data_dir, run_cmd
 
 SERVICE_NAME = "UntechTotalSecurity"
 DESCRIPTION = ("Protection en temps réel, surveillance des programmes, analyses programmées, clés USB "
@@ -29,7 +28,7 @@ def secure_data_dir() -> None:
              (home / "quarantine", ["*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F"])]
     for path, grants in rules:
         path.mkdir(parents=True, exist_ok=True)
-        subprocess.run(["icacls", str(path), "/inheritance:r", "/grant:r", *grants],
+        run_cmd(["icacls", str(path), "/inheritance:r", "/grant:r", *grants],
                        capture_output=True, creationflags=NO_WINDOW)
 
 

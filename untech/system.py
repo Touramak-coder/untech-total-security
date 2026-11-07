@@ -12,7 +12,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from .config import (APP_NAME, IS_WINDOWS, NO_WINDOW, atomic_write_json, data_dir, is_frozen, read_json,
-                     startup_folders)
+                     startup_folders, run_cmd)
 
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 RUN_KEY_WOW = r"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Run"
@@ -22,7 +22,7 @@ def _powershell_json(command: str, timeout: int = 40):
     if not IS_WINDOWS:
         return None
     try:
-        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
+        r = run_cmd(["powershell", "-NoProfile", "-NonInteractive", "-Command",
                             f"{command} | ConvertTo-Json -Compress"],
                            capture_output=True, text=True, errors="replace",
                            timeout=timeout, creationflags=NO_WINDOW)
@@ -170,7 +170,7 @@ def running_processes() -> list[str]:
     if not IS_WINDOWS:
         return []
     try:
-        r = subprocess.run(["tasklist", "/fo", "csv", "/nh"], capture_output=True, text=True,
+        r = run_cmd(["tasklist", "/fo", "csv", "/nh"], capture_output=True, text=True,
                            errors="replace", timeout=30, creationflags=NO_WINDOW)
     except (OSError, subprocess.TimeoutExpired):
         return []
@@ -237,7 +237,7 @@ def kill_process(image_name: str) -> bool:
     if not IS_WINDOWS:
         return False
     try:
-        r = subprocess.run(["taskkill", "/F", "/T", "/IM", image_name], capture_output=True,
+        r = run_cmd(["taskkill", "/F", "/T", "/IM", image_name], capture_output=True,
                            timeout=30, creationflags=NO_WINDOW)
         return r.returncode == 0
     except (OSError, subprocess.TimeoutExpired):

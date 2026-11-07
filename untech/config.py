@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import threading
@@ -16,6 +17,18 @@ VERSION = "2.0.0"
 IS_WINDOWS = sys.platform == "win32"
 # Empêche l'ouverture d'une fenêtre console pour les sous-processus (Windows).
 NO_WINDOW = 0x08000000 if IS_WINDOWS else 0
+
+
+def run_cmd(args, **kwargs) -> subprocess.CompletedProcess:
+    """subprocess.run adapté aux services Windows : un service n'a pas d'entrée standard, et Python
+    échouerait (« The handle is invalid ») en essayant de la transmettre. On fournit donc toujours une
+    entrée vide, et la fenêtre de console reste masquée."""
+    kwargs.setdefault("stdin", subprocess.DEVNULL)
+    kwargs.setdefault("creationflags", NO_WINDOW)
+    if not kwargs.get("capture_output"):
+        kwargs.setdefault("stdout", subprocess.DEVNULL)
+        kwargs.setdefault("stderr", subprocess.DEVNULL)
+    return subprocess.run(args, **kwargs)
 
 
 def is_frozen() -> bool:

@@ -6,7 +6,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from .config import IS_WINDOWS, NO_WINDOW
+from .config import IS_WINDOWS, NO_WINDOW, run_cmd
 
 _THREAT_RX = re.compile(r"Threat\s*:\s*(\S.*)")
 
@@ -46,7 +46,7 @@ class Defender:
         if not self.exe:
             return None
         try:
-            r = subprocess.run(
+            r = run_cmd(
                 [self.exe, "-Scan", "-ScanType", "3", "-File", str(path), "-DisableRemediation"],
                 capture_output=True, text=True, errors="replace", timeout=timeout,
                 creationflags=NO_WINDOW)

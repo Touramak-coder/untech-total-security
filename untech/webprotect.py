@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import subprocess
 
-from .config import IS_WINDOWS, NO_WINDOW
+from .config import IS_WINDOWS, NO_WINDOW, run_cmd
 from .elevation import ps_quote
 
 PROFILES = {
@@ -49,7 +49,7 @@ def current_dns() -> list[str]:
     cmd = (f"{ADAPTERS} | ForEach-Object {{ (Get-DnsClientServerAddress -InterfaceIndex $_.ifIndex)."
            "ServerAddresses }} | ConvertTo-Json -Compress")
     try:
-        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", cmd],
+        r = run_cmd(["powershell", "-NoProfile", "-NonInteractive", "-Command", cmd],
                            capture_output=True, text=True, errors="replace", timeout=30,
                            creationflags=NO_WINDOW)
         data = json.loads(r.stdout) if r.stdout.strip() else []

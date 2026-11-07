@@ -92,8 +92,9 @@ class ProcessMonitor(threading.Thread):
         procs = self._list()
         new = {pid: path for pid, path in procs.items() if pid not in self._seen_pids}
         self._seen_pids = set(procs)
+        own = os.getpid()
         for pid, path in new.items():
-            if not path or self._skip(path):
+            if pid == own or not path or self._skip(path):
                 continue
             try:
                 st = os.stat(path)
